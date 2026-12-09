@@ -1,0 +1,141 @@
+{
+  "portada": {
+    "titulo": "Diseño e Implementación de Infraestructura Cloud Segura y Sistema de Gestión de Incidentes de Ciberseguridad (TI3062)",
+    "estudiante": "Jason Santiagos",
+    "numeroLista": "12",
+    "docente": "Daniel Ruz Moreno",
+    "asignatura": "TI3062 — Seguridad en Infraestructura Cloud y Redes (INACAP La Serena)",
+    "urlSistema": "https://ti3062-12.pages.dev",
+    "urlRepositorio": "https://github.com/JasonSantiagos/ti3062-12",
+    "urlAplicacionAws": "http://50.17.224.223"
+  },
+  "hitos": [
+    { "id": "H1", "nombre": "Diseño de arquitectura VPC segmentada y análisis de controles NIST", "fecha": "2026-12-02", "estado": "Completado" },
+    { "id": "H2", "nombre": "Endurecimiento de SO (SSH, MFA, sudoers, auditd, LUKS) y despliegue de BD/App PHP", "fecha": "2026-12-08", "estado": "Completado" },
+    { "id": "H3", "nombre": "Validación técnica (P1-P8), respaldos, snapshots y despliegue en Cloudflare Pages", "fecha": "2026-12-09", "estado": "Completado" }
+  ],
+  "tareas": [
+    { "id": "T01", "hito": "H1", "nombre": "Levantamiento de problemática, RF/RNF y comparativa multicloud", "responsable": "audit12", "rol": "auditoría", "inicio": "2026-12-01", "termino": "2026-12-02", "dependencia": "-", "estado": "Completada" },
+    { "id": "T02", "hito": "H1", "nombre": "Creación de VPC-12 (10.12.0.0/16), subred pública y subred privada aislada", "responsable": "admin12", "rol": "administración", "inicio": "2026-12-02", "termino": "2026-12-02", "dependencia": "T01", "estado": "Completada" },
+    { "id": "T03", "hito": "H1", "nombre": "Configuración de Security Groups sg-web-12 y sg-bd-12 bajo mínimo privilegio", "responsable": "admin12", "rol": "administración", "inicio": "2026-12-02", "termino": "2026-12-02", "dependencia": "T02", "estado": "Completada" },
+    { "id": "T04", "hito": "H2", "nombre": "Creación de grupos funcionales (administracion, desarrollo, auditoria) y usuarios sufijo 12", "responsable": "admin12", "rol": "administración", "inicio": "2026-12-02", "termino": "2026-12-03", "dependencia": "T03", "estado": "Completada" },
+    { "id": "T05", "hito": "H2", "nombre": "Hardening SSH (ED25519, sin root/password, timeouts, AllowGroups) y MFA TOTP", "responsable": "admin12", "rol": "administración", "inicio": "2026-12-03", "termino": "2026-12-04", "dependencia": "T04", "estado": "Completada" },
+    { "id": "T06", "hito": "H2", "nombre": "Configuración de reglas granulares en /etc/sudoers.d y auditoría con auditd", "responsable": "audit12", "rol": "auditoría", "inicio": "2026-12-04", "termino": "2026-12-05", "dependencia": "T04", "estado": "Completada" },
+    { "id": "T07", "hito": "H2", "nombre": "Cifrado en reposo con LUKS2 (/dev/xvdb montado en /respaldos) y respaldo diario cron", "responsable": "admin12", "rol": "administración", "inicio": "2026-12-05", "termino": "2026-12-06", "dependencia": "T03", "estado": "Completada" },
+    { "id": "T08", "hito": "H2", "nombre": "Creación de BD MariaDB ti3062_12 (tablas categorias e incidentes) y usuario restringido", "responsable": "dev12", "rol": "desarrollo", "inicio": "2026-12-07", "termino": "2026-12-08", "dependencia": "T07", "estado": "Completada" },
+    { "id": "T09", "hito": "H2", "nombre": "Desarrollo y despliegue de aplicación web PHP en web-12 con credenciales externalizadas", "responsable": "dev12", "rol": "desarrollo", "inicio": "2026-12-08", "termino": "2026-12-08", "dependencia": "T08", "estado": "Completada" },
+    { "id": "T10", "hito": "H3", "nombre": "Ejecución de pruebas P1-P8, restauración de respaldo y creación de Snapshots EBS", "responsable": "audit12", "rol": "auditoría", "inicio": "2026-12-08", "termino": "2026-12-09", "dependencia": "T09", "estado": "Completada" },
+    { "id": "T11", "hito": "H3", "nombre": "Desarrollo del Sistema Web de Gestión, generador PDF y despliegue en Cloudflare Pages", "responsable": "dev12", "rol": "desarrollo", "inicio": "2026-12-09", "termino": "2026-12-11", "dependencia": "T10", "estado": "Completada" }
+  ],
+  "problematica": {
+    "contexto": "Las organizaciones regionales requieren registrar y trazar incidentes de ciberseguridad sin exponer sus bases de datos a Internet ni mezclar privilegios operativos entre administradores, desarrolladores y auditores.",
+    "actoresProcesos": "Actores: Administrador de Infraestructura (admin12), Desarrollador de Aplicaciones (dev12), Auditor de Seguridad (audit12) y Analista de Incidentes. Procesos afectados: registro de eventos de seguridad, administración remota de servidores y respaldo de información crítica.",
+    "necesidadesImpacto": "Aislar la capa de datos en una red privada sin salida a Internet, garantizar autenticación multifactor para privilegios administrativos, cifrar respaldos en reposo y asegurar trazabilidad completa para evitar fugas de datos o indisponibilidad operacional.",
+    "caracteristicasClave": "1) Segmentación en VPC propia (10.12.0.0/16) con subred pública y privada aislada. 2) Microsegmentación mediante Security Groups referenciados y UFW. 3) Control de acceso basado en roles con SSH ED25519, MFA TOTP y sudoers granular. 4) Cifrado LUKS2 en volumen de respaldos con automatización cron.",
+    "dependenciasLimitaciones": "AWS Academy Learner Lab restringe la administración de IAM, CloudTrail y cifrado nativo de volúmenes EBS. Para mitigar estas limitaciones sin perder cumplimiento, se implementaron controles compensatorios a nivel de sistema operativo Ubuntu Server: autenticación MFA vía PAM/Google Authenticator, auditoría granular con auditd y cifrado de bloques en reposo mediante cryptsetup/LUKS2."
+  },
+  "requerimientos": [
+    { "id": "RF-01", "tipo": "Funcional", "descripcion": "Permitir registrar incidentes de seguridad asociándolos a categorías de criticidad y listarlos dinámicamente desde MariaDB.", "controlNist": "AC-3" },
+    { "id": "RF-02", "tipo": "Funcional", "descripcion": "Separar funciones operativas mediante tres roles diferenciados (administración, desarrollo y auditoría) con permisos acotados.", "controlNist": "AC-6" },
+    { "id": "RF-03", "tipo": "Funcional", "descripcion": "Ejecutar respaldos automáticos diarios de la base de datos ti3062_12 y permitir su restauración verificada.", "controlNist": "CP-9" },
+    { "id": "RF-04", "tipo": "Funcional", "descripcion": "Generar automáticamente el documento técnico en PDF a partir de los datos estructurados del proyecto.", "controlNist": "AU-3" },
+    { "id": "RNF-01", "tipo": "No Funcional (Seguridad)", "descripcion": "Aislar la instancia bd-12 en subred privada sin IP pública ni ruta a Internet, aceptando conexiones solo desde web-12.", "controlNist": "SC-7" },
+    { "id": "RNF-02", "tipo": "No Funcional (Seguridad)", "descripcion": "Exigir llaves criptográficas ED25519 y segundo factor TOTP para acceso administrativo SSH, bloqueando root y contraseñas.", "controlNist": "IA-2(1)" },
+    { "id": "RNF-03", "tipo": "No Funcional (Seguridad)", "descripcion": "Proteger los respaldos en reposo mediante cifrado fuerte LUKS2 en /respaldos y auditar eventos críticos con auditd.", "controlNist": "SC-28 / AU-2" },
+    { "id": "RNF-04", "tipo": "No Funcional (Disponibilidad)", "descripcion": "Desplegar en zona de disponibilidad us-east-1a con Snapshots EBS de ambas instancias y tiempo de respuesta web inferior a 1 segundo.", "controlNist": "CP-6" }
+  ],
+  "proveedoresCloud": [
+    {
+      "proveedor": "Amazon Web Services (AWS) — Seleccionado",
+      "servicioEquivalente": "2x EC2 t3.micro (Ubuntu 24.04) + VPC personalizada + 2 volúmenes EBS + Snapshots",
+      "seguridad": "Security Groups stateful con referencia cruzada entre SG, NACLs, subredes sin IGW/NAT y control granular a nivel OS.",
+      "disponibilidad": "SLA 99.99% en infraestructura multi-AZ; despliegue en us-east-1a con Snapshots EBS incrementales y respaldos locales cifrados.",
+      "costoMensual": "$18.40 USD/mes aprox. (2x t3.micro On-Demand + 20GB EBS gp3; fuente: AWS Pricing Calculator).",
+      "beneficios": "Control total de tablas de rutas y Security Groups por ID de grupo; integración nativa con el entorno AWS Academy.",
+      "limitaciones": "En cuentas Learner Lab no hay acceso a IAM avanzado ni KMS.",
+      "riesgos": "Punto único de falla en instancia única si no se automatizan snapshots y respaldos."
+    },
+    {
+      "proveedor": "Microsoft Azure",
+      "servicioEquivalente": "2x Virtual Machines B1s + Virtual Network (VNet) + Managed Disks",
+      "seguridad": "Network Security Groups (NSG) y Application Security Groups (ASG) equivalentes a Security Groups de AWS.",
+      "disponibilidad": "SLA 99.9% para VMs individuales con almacenamiento Premium SSD.",
+      "costoMensual": "$21.20 USD/mes aprox. (2x B1s Linux + 2 discos administrados; fuente: Azure Pricing Calculator).",
+      "beneficios": "Excelente integración con ecosistemas corporativos híbridos y Microsoft Entra ID.",
+      "limitaciones": "Costo ligeramente superior en instancias burstable equivalentes y mayor complejidad inicial en rutas por defecto.",
+      "riesgos": "Dependencia de configuración explícita de reglas DenyAllInbound para aislar subredes."
+    },
+    {
+      "proveedor": "Google Cloud Platform (GCP)",
+      "servicioEquivalente": "2x Compute Engine e2-micro + VPC Network + Persistent Disks",
+      "seguridad": "Firewall Rules basadas en Network Tags y subredes regionales aisladas.",
+      "disponibilidad": "SLA 99.9% por instancia única con migración en vivo ante mantenimiento de host.",
+      "costoMensual": "$16.80 USD/mes aprox. (2x e2-micro + 20GB Standard Persistent Disk; fuente: Google Cloud Pricing Calculator).",
+      "beneficios": "Migración en vivo transparente y red global de baja latencia.",
+      "limitaciones": "Las reglas de firewall operan a nivel de VPC completa mediante etiquetas en vez de envoltorios directos por instancia.",
+      "riesgos": "Posible exposición accidental si se asignan Network Tags incorrectos."
+    }
+  ],
+  "justificacionCloud": "Se selecciona AWS porque permite implementar estrictamente el modelo de defensa en profundidad exigido en RF-01 a RNF-04: tablas de rutas independientes por subred (eliminando toda salida a Internet en la subred privada 10.12.2.0/24), referencia directa entre Security Groups (sg-bd-12 acepta el puerto 3306 únicamente desde el ID de sg-web-12) y soporte para volúmenes EBS adicionales cifrables mediante LUKS2. Además, presenta un costo competitivo ($18.40 USD/mes según AWS Pricing Calculator) y cumple los lineamientos de Gobierno TI respecto a segregación de redes, continuidad mediante Snapshots EBS y trazabilidad.",
+  "componentesAcceso": [
+    { "componente": "Bastión / Servidor Web (web-12)", "usuariosRoles": "admin12, dev12, audit12", "controlAcceso": "SSH llaves ED25519, MFA TOTP para admin12, AllowGroups y UFW (22, 80, 443)", "rolProtector": "Punto único de entrada controlado y filtro perimetral de tráfico HTTP/SSH." },
+    { "componente": "Servidor Base de Datos (bd-12)", "usuariosRoles": "admin12, dev12, audit12", "controlAcceso": "Sin IP pública, SSH solo desde web-12, UFW restringido a 10.12.1.63 y sudoers.d acotado", "rolProtector": "Aislamiento total de red y prevención de escalada de privilegios." },
+    { "componente": "Motor MariaDB (ti3062_12)", "usuariosRoles": "app_ti3062_12@10.12.1.63", "controlAcceso": "Privilegios mínimos (SELECT, INSERT, UPDATE) solo sobre ti3062_12; sin ALL ni '%'", "rolProtector": "Protege la integridad de las tablas categorias e incidentes ante compromisos web." },
+    { "componente": "Aplicación Web PHP (/var/www/html)", "usuariosRoles": "www-data / visitantes web", "controlAcceso": "Consultas preparadas PDO y credenciales externalizadas en /etc/ti3062/db.php (chmod 640)", "rolProtector": "Previene inyección SQL y exposición de secretos en el código fuente." }
+  ],
+  "controlesNist": [
+    { "codigo": "AC-6", "nombre": "Mínimo Privilegio", "riesgoMitigado": "Escalada de privilegios y acceso abusivo a BD", "puntoAplicacion": "/etc/sudoers.d/ y privilegios MariaDB", "capa": "Identidad", "requerimiento": "RF-02", "impacto": "Limita cada rol a sus comandos estrictos." },
+    { "codigo": "IA-2(1)", "nombre": "Autenticación Multifactor (MFA)", "riesgoMitigado": "Compromiso de credenciales SSH administrativas", "puntoAplicacion": "PAM + Google Authenticator en SSH (admin12)", "capa": "Identidad", "requerimiento": "RNF-02", "impacto": "Bloquea accesos incluso si se filtra la llave privada." },
+    { "codigo": "SC-7", "nombre": "Protección de Límites de Red", "riesgoMitigado": "Exposición directa de MariaDB a Internet", "puntoAplicacion": "VPC-12, tablas de rutas, Security Groups y UFW", "capa": "Red", "requerimiento": "RNF-01", "impacto": "Aísla bd-12 en subred privada sin ruta externa." },
+    { "codigo": "SC-28", "nombre": "Protección de Información en Reposo", "riesgoMitigado": "Lectura no autorizada de respaldos en disco", "puntoAplicacion": "Volumen /dev/xvdb cifrado con LUKS2 (/respaldos)", "capa": "Aplicación", "requerimiento": "RNF-03", "impacto": "Garantiza confidencialidad de volcados SQL." },
+    { "codigo": "AU-2", "nombre": "Eventos Auditables", "riesgoMitigado": "Modificaciones encubiertas en identidad o SSH", "puntoAplicacion": "Demonio auditd en web-12 y bd-12", "capa": "Aplicación", "requerimiento": "RNF-03", "impacto": "Registra uso de sudo y cambios en passwd/sudoers/sshd." },
+    { "codigo": "CP-9", "nombre": "Respaldo de Información del Sistema", "riesgoMitigado": "Pérdida de datos ante fallos o corrupción", "puntoAplicacion": "Cron diario mysqldump + Snapshots EBS en AWS", "capa": "Proveedor", "requerimiento": "RF-03 / RNF-04", "impacto": "Asegura recuperación rápida ante incidentes." }
+  ],
+  "implementacion": {
+    "topologia": "VPC dedicada VPC-12 (10.12.0.0/16) en región us-east-1 (AZ us-east-1a). Subred pública 10.12.1.0/24 con ruta 0.0.0.0/0 hacia IGW-12 alojando web-12 (IP privada 10.12.1.63, Elastic IP 50.17.224.223). Subred privada 10.12.2.0/24 con tabla de rutas exclusivamente local (10.12.0.0/16 -> local) y sin asignación de IP pública alojando bd-12 (10.12.2.208).",
+    "securityGroups": "sg-web-12: permite puertos 80/443 desde 0.0.0.0/0 y puerto 22 restringido a la IP pública de administración. sg-bd-12: permite puerto 3306 únicamente desde el ID de sg-web-12 y puerto 22 solo desde web-12. UFW activo en ambas instancias replicando exactamente estas reglas.",
+    "endurecimiento": "Grupos funcionales administracion, desarrollo y auditoria con usuarios admin12, dev12 y audit12 en ambas instancias. SSH endurecido con PermitRootLogin no, PasswordAuthentication no, MaxAuthTries 3, ClientAliveInterval 300, ClientAliveCountMax 2, MaxSessions 2, AllowGroups y llaves ED25519. MFA TOTP activo para admin12. Reglas auditd vigilando /usr/bin/sudo, /etc/passwd, /etc/sudoers, /etc/ssh/sshd_config y /var/log/auth.log.",
+    "disponibilidadRespaldo": "Volumen adicional /dev/xvdb (2 GB) cifrado con LUKS2 (respaldos_crypt) y montado en /respaldos. Tarea programada cron diaria ejecutando mysqldump comprimido en gzip hacia /respaldos, prueba de restauración verificada en base temporal y Snapshots EBS creados para web-12 y bd-12."
+  },
+  "bitacora": [
+    { "fecha": "2026-12-02", "responsable": "admin12", "titulo": "Topología VPC-12, Subredes y Security Groups", "referencia": "T02-T03 / SC-7", "descripcion": "Creación de VPC 10.12.0.0/16, subred pública 10.12.1.0/24, subred privada 10.12.2.0/24 y reglas de mínimo privilegio en sg-web-12 y sg-bd-12.", "imagen": "" },
+    { "fecha": "2026-12-08", "responsable": "admin12", "titulo": "Endurecimiento SSH, MFA TOTP, sudoers.d y auditd en web-12 y bd-12", "referencia": "T04-T06 / IA-2(1), AC-6, AU-2", "descripcion": "Configuración de los 7 parámetros de sshd_config, autenticación TOTP para admin12, reglas granulares en /etc/sudoers.d y 7 reglas de auditoría en auditctl.", "imagen": "" },
+    { "fecha": "2026-12-09", "responsable": "admin12", "titulo": "Volumen cifrado LUKS2 (/respaldos), respaldo cron y restauración verificada", "referencia": "T07 / SC-28, CP-9", "descripcion": "Partición /dev/xvdb cifrada con crypto_LUKS montada en /dev/mapper/respaldos_crypt -> /respaldos con archivos .sql.gz restaurados exitosamente.", "imagen": "" },
+    { "fecha": "2026-12-09", "responsable": "dev12", "titulo": "Aplicación dinámica PHP en web-12 conectada a MariaDB ti3062_12", "referencia": "T08-T09 / RF-01, AC-6", "descripcion": "Despliegue de formulario e historial con INNER JOIN entre tablas categorias e incidentes usando app_ti3062_12@10.12.1.63 y credenciales en /etc/ti3062/db.php.", "imagen": "" }
+  ],
+  "pruebas": [
+    { "id": "P1", "objetivo": "Acceso a la aplicación web desde Internet (puerto 80)", "comando": "Navegador -> http://50.17.224.223 (POST y SELECT)", "esperado": "Aplicación operativa, inserta y lista datos", "obtenido": "Carga interfaz PHP, guarda incidente en MariaDB y lo lista con JOIN", "estado": "Aprobada", "interpretacion": "Publicación web y persistencia en BD funcionando correctamente.", "controlNist": "AC-3", "imagen": "" },
+    { "id": "P2", "objetivo": "Escaneo de puertos hacia bd-12 desde el exterior", "comando": "Test-NetConnection -ComputerName 10.12.2.208 -Port 3306", "esperado": "Sin acceso; sin IP pública", "obtenido": "TcpTestSucceeded : False (tiempo de espera agotado)", "estado": "Aprobada", "interpretacion": "La base de datos es completamente inaccesible desde Internet.", "controlNist": "SC-7", "imagen": "" },
+    { "id": "P3", "objetivo": "Conexión web hacia BD con usuario exclusivo de aplicación", "comando": "PDO mysql:host=10.12.2.208;dbname=ti3062_12 (app_ti3062_12)", "esperado": "Conexión exitosa solo desde web-12 (10.12.1.63)", "obtenido": "Autenticación e inserción/lectura exitosa desde web-12", "estado": "Aprobada", "interpretacion": "Privilegios acotados y comunicación interna validada.", "controlNist": "AC-6", "imagen": "" },
+    { "id": "P4", "objetivo": "Salida a Internet desde bd-12", "comando": "curl -I --max-time 3 https://google.com", "esperado": "Falla (sin ruta a Internet)", "obtenido": "curl: (28) Connection timed out after 3000 milliseconds", "estado": "Aprobada", "interpretacion": "Subred privada 10.12.2.0/24 totalmente aislada del exterior.", "controlNist": "SC-7", "imagen": "" },
+    { "id": "P5", "objetivo": "Acceso SSH como root o mediante contraseña", "comando": "ssh root@50.17.224.223 / ssh -o PubkeyAuthentication=no admin12@50.17.224.223", "esperado": "Rechazado", "obtenido": "Permission denied (publickey)", "estado": "Aprobada", "interpretacion": "Endurecimiento SSH bloquea ataques de fuerza bruta y acceso root.", "controlNist": "IA-2", "imagen": "" },
+    { "id": "P6", "objetivo": "Acceso SSH administrativo sin código MFA (TOTP)", "comando": "ssh -i admin12_key_ok admin12@50.17.224.223 (código vacío)", "esperado": "Rechazado", "obtenido": "Permission denied (keyboard-interactive)", "estado": "Aprobada", "interpretacion": "Segundo factor obligatorio verificado para el grupo administracion.", "controlNist": "IA-2(1)", "imagen": "" },
+    { "id": "P7", "objetivo": "Ejecución de comando no autorizado en sudoers", "comando": "sudo -u dev12 sudo -n cat /etc/shadow", "esperado": "Denegado y registrado en auditd", "obtenido": "sudo: a password is required + evento registrado en ausearch -k sudo_uso", "estado": "Aprobada", "interpretacion": "Mínimo privilegio en sudoers.d y auditoría en tiempo real activos.", "controlNist": "AC-6 / AU-2", "imagen": "" },
+    { "id": "P8", "objetivo": "Verificación de cifrado LUKS2 en volumen de respaldos", "comando": "sudo blkid | grep luks && df -h /respaldos", "esperado": "Volumen crypto_LUKS cifrado montado en /respaldos", "obtenido": "/dev/xvdb TYPE=crypto_LUKS montado en /dev/mapper/respaldos_crypt -> /respaldos", "estado": "Aprobada", "interpretacion": "Datos en reposo protegidos criptográficamente.", "controlNist": "SC-28", "imagen": "" }
+  ],
+  "hallazgos": [
+    { "id": "HALL-01", "tipo": "desviación", "descripcion": "En la verificación inicial de bd-12 se detectó que /respaldos estaba montado sobre /dev/root tras un reinicio antes de asociar el mapper LUKS.", "riesgoImpacto": "Medio: los respaldos quedarían sin cifrado en el disco raíz.", "reqAsociado": "RNF-03", "controlNist": "SC-28" },
+    { "id": "HALL-02", "tipo": "comportamiento esperado", "descripcion": "Se ejecutó la corrección montando /dev/mapper/respaldos_crypt en /respaldos y limpiando entradas duplicadas en /etc/fstab y /etc/crypttab.", "riesgoImpacto": "Mitigado: respaldos almacenados exclusivamente en volumen cifrado.", "reqAsociado": "RNF-03", "controlNist": "SC-28" },
+    { "id": "HALL-03", "tipo": "comportamiento esperado", "descripcion": "Todos los intentos de conexión directa al puerto 3306 desde fuera de web-12 fueron descartados silenciosamente por sg-bd-12 y UFW.", "riesgoImpacto": "Bajo: comportamiento conforme a diseño de defensa en profundidad.", "reqAsociado": "RNF-01", "controlNist": "SC-7" }
+  ],
+  "analisisCia": [
+    { "dimension": "Confidencialidad", "controles": "SC-7 (Subred privada + SG), IA-2(1) (MFA TOTP), SC-28 (LUKS2), AC-6 (Credenciales externalizadas)", "verificacion": "Pruebas P2, P4, P5, P6 y P8 aprobadas; solo tráfico autorizado accede a datos.", "impactoOperativo": "Evita filtración de registros de incidentes y credenciales de infraestructura." },
+    { "dimension": "Integridad", "controles": "AC-6 (Privilegios SQL sin ALL y sudoers granular), AU-2 (auditd), PDO Prepared Statements", "verificacion": "Prueba P7 aprobada; cambios en /etc/passwd, /etc/sudoers y sshd_config quedan auditados.", "impactoOperativo": "Garantiza que los registros de incidentes y configuraciones no sean alterados sin rastro." },
+    { "dimension": "Disponibilidad", "controles": "CP-9 (Respaldos cron diarios), CP-6 (Snapshots EBS de web-12 y bd-12), Elastic IP", "verificacion": "Prueba P1 aprobada y restauración real de ti3062_12 desde .sql.gz verificada.", "impactoOperativo": "Permite recuperar la operación completa en minutos ante fallos de software o disco." }
+  ],
+  "riesgosResiduales": [
+    { "id": "RR-01", "riesgo": "Tráfico web HTTP sin cifrado TLS en tránsito por ausencia de dominio público y certificado SSL.", "nivel": "Medio", "impactoContinuidad": "Posible intercepción de tráfico en redes no confiables entre cliente y web-12.", "mitigacion": "Uso de redes confiables para demostración y plan de incorporación de certificado TLS con Let's Encrypt." },
+    { "id": "RR-02", "riesgo": "Arquitectura de instancia única (Single-AZ en us-east-1a) sin balanceador de carga ni réplica Multi-AZ.", "nivel": "Medio", "impactoContinuidad": "Indisponibilidad temporal del servicio web o BD ante caída física de la zona us-east-1a.", "mitigacion": "Snapshots EBS periódicos y respaldos diarios cifrados en /respaldos para rápida restauración." },
+    { "id": "RR-03", "riesgo": "Almacenamiento local de registros auditd sin envío centralizado a un servidor SIEM externo.", "nivel": "Bajo", "impactoContinuidad": "Riesgo de saturación de disco o pérdida de logs si una instancia sufre daño severo.", "mitigacion": "Rotación automática de logs en auditd y respaldo periódico de evidencias." }
+  ],
+  "gobiernoTi": {
+    "identidadAcceso": "Alineado con el principio de segregación de funciones y mínimo privilegio: separación estricta entre administración (admin12 con MFA), desarrollo (dev12 con comandos de servicio acotados) y auditoría (audit12 de solo lectura sobre logs y reportes).",
+    "monitoreo": "Trazabilidad continua garantizada mediante auditd en ambas instancias EC2 y registro estructurado de incidentes de ciberseguridad en MariaDB con marcas de tiempo inmutables.",
+    "continuidadRespaldo": "Estrategia de continuidad escalonada combinando respaldo lógico diario automatizado (mysqldump + gzip sobre volumen cifrado LUKS2) con respaldo a nivel de bloque mediante Snapshots EBS en AWS."
+  },
+  "accionesMejora": [
+    { "id": "AM-01", "accion": "Implementar HTTPS (puerto 443) mediante certificado TLS gratuito (Certbot / Let's Encrypt) y redirección forzada desde HTTP.", "controlNist": "SC-8", "pilarGobTI": "Seguridad y Cumplimiento", "evidenciaImpacto": "Elimina el riesgo residual RR-01 cifrando las comunicaciones en tránsito." },
+    { "id": "AM-02", "accion": "Configurar envío centralizado de eventos auditd y Nginx hacia un servidor syslog dedicado o AWS CloudWatch Logs.", "controlNist": "AU-6 / SI-4", "pilarGobTI": "Monitoreo Continuo", "evidenciaImpacto": "Asegura retención externa de logs forenses y alertas tempranas." },
+    { "id": "AM-03", "accion": "Automatizar la replicación de respaldos cifrados hacia almacenamiento de objetos (Amazon S3) con versionado.", "controlNist": "CP-9(1)", "pilarGobTI": "Continuidad Operativa", "evidenciaImpacto": "Reduce el RPO y protege los respaldos fuera del volumen EBS de bd-12." }
+  ]
+}
