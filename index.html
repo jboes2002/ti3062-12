@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TI3062-12 | Sistema de Gestión y Documentación Cloud</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <style>
+    :root {
+      --primary: #b71c1c;
+      --primary-dark: #7f0000;
+      --slate: #1e293b;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+      --ok: #15803d;
+      --warn: #b45309;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); }
+    header {
+      background: linear-gradient(135deg, var(--slate), var(--primary-dark));
+      color: #fff; padding: 18px 28px; display: flex; flex-wrap: wrap;
+      justify-content: space-between; align-items: center; gap: 14px;
+    }
+    header h1 { margin: 0; font-size: 20px; }
+    header p { margin: 4px 0 0; font-size: 13px; opacity: 0.9; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
+    .btn {
+      border: none; padding: 9px 14px; border-radius: 6px; font-weight: 600;
+      font-size: 13px; cursor: pointer; transition: 0.15s;
+    }
+    .btn-pdf { background: #dc2626; color: #fff; box-shadow: 0 2px 6px rgba(0,0,0,0.25); }
+    .btn-pdf:hover { background: #b91c1c; }
+    .btn-sec { background: rgba(255,255,255,0.16); color: #fff; border: 1px solid rgba(255,255,255,0.3); }
+    .btn-sec:hover { background: rgba(255,255,255,0.28); }
+    .btn-add { background: var(--slate); color: #fff; margin-top: 8px; }
+    .btn-del { background: #fee2e2; color: #991b1b; padding: 4px 8px; font-size: 12px; }
+    nav {
+      background: #fff; border-bottom: 1px solid var(--border); padding: 0 24px;
+      display: flex; flex-wrap: wrap; gap: 4px; position: sticky; top: 0; z-index: 10;
+    }
+    nav button {
+      background: none; border: none; border-bottom: 3px solid transparent;
+      padding: 13px 14px; font-weight: 600; font-size: 13px; color: var(--muted); cursor: pointer;
+    }
+    nav button.active { color: var(--primary); border-bottom-color: var(--primary); }
+    main { max-width: 1200px; margin: 22px auto; padding: 0 20px 60px; }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+      padding: 20px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+    .card h2 {
+      margin: 0 0 14px; font-size: 17px; color: var(--primary);
+      border-bottom: 1px solid #e2e8f0; padding-bottom: 8px;
+    }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .kpi {
+      background: #fff; border: 1px solid var(--border); border-left: 4px solid var(--primary);
+      border-radius: 8px; padding: 16px;
+    }
+    .kpi .val { font-size: 26px; font-weight: 700; color: var(--slate); }
+    .kpi .lbl { font-size: 12px; color: var(--muted); margin-top: 4px; font-weight: 600; text-transform: uppercase; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+    label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    input, select, textarea {
+      width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px;
+      font-size: 13px; font-family: inherit;
+    }
+    textarea { min-height: 68px; resize: vertical; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+    th, td { border: 1px solid #e2e8f0; padding: 8px; text-align: left; vertical-align: top; }
+    th { background: #f8fafc; font-weight: 700; color: var(--slate); }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 700; }
+    .b-ok { background: #dcfce7; color: #166534; }
+    .b-warn { background: #fef3c7; color: #92400e; }
+    .b-err { background: #fee2e2; color: #991b1b; }
+    .ev-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; margin-top: 12px; }
+    .ev-card { border: 1px solid var(--border); border-radius: 8px; padding: 12px; background: #f8fafc; }
+    .ev-card img { width: 100%; max-height: 200px; object-fit: contain; background: #0f172a; border-radius: 4px; margin-top: 8px; }
+    .status-bar { font-size: 12px; color: #cbd5e1; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Sistema de Gestión y Documentación Cloud — Proyecto TI3062 (N° 12)</h1>
+      <p>INACAP Sede La Serena · Seguridad en Infraestructura Cloud y Redes · Docente: Daniel Ruz Moreno</p>
+      <div class="status-bar" id="saveStatus">Estado: Sincronizado en navegador</div>
+    </div>
+    <div class="toolbar">
+      <button class="btn btn-sec" onclick="exportarJSON()">Exportar JSON</button>
+      <button class="btn btn-sec" onclick="document.getElementById('importFile').click()">Importar JSON</button>
+      <input type="file" id="importFile" accept=".json" style="display:none" onchange="importarJSON(event)">
+      <button class="btn btn-sec" onclick="recargarDesdeRepo()">Restaurar JSON Base</button>
+      <button class="btn btn-pdf" onclick="generarPDF()">Generar PDF Técnico</button>
+    </div>
+  </header>
+
+  <nav id="navTabs">
+    <button class="active" data-tab="resumen">0. Panel & Portada</button>
+    <button data-tab="planificacion">1. Planificación</button>
+    <button data-tab="problematica">2. Problemática & Req.</button>
+    <button data-tab="cloud">3. Alternativas Cloud</button>
+    <button data-tab="nist">4. Controles NIST</button>
+    <button data-tab="implementacion">5. Implementación & Evidencias</button>
+    <button data-tab="validacion">6. Pruebas & Hallazgos</button>
+    <button data-tab="cierre">7. CIA, Riesgos & Gob. TI</button>
+  </nav>
+
+  <main>
+    <!-- TAB 0: RESUMEN Y PORTADA -->
+    <section id="tab-resumen" class="tab-pane active">
+      <div class="kpi-grid" id="kpiContainer"></div>
+      <div class="card">
+        <h2>Datos de Portada del Documento Técnico (Sección 0)</h2>
+        <div class="grid-2" id="portadaForm"></div>
+      </div>
+      <div class="card">
+        <h2>Resumen Ejecutivo de Tareas por Estado y Rol</h2>
+        <div id="resumenTablas"></div>
+      </div>
+    </section>
+
+    <!-- TAB 1: PLANIFICACION -->
+    <section id="tab-planificacion" class="tab-pane">
+      <div class="card">
+        <h2>Hitos del Proyecto (Mínimo 3)</h2>
+        <div id="hitosContainer"></div>
+        <button class="btn btn-add" onclick="agregarItem('hitos')">+ Agregar Hito</button>
+      </div>
+      <div class="card">
+        <h2>Planificación de Tareas por Rol (Mínimo 10)</h2>
+        <div id="tareasContainer"></div>
+        <button class="btn btn-add" onclick="agregarItem('tareas')">+ Agregar Tarea</button>
+      </div>
+    </section>
+
+    <!-- TAB 2: PROBLEMATICA Y REQUERIMIENTOS -->
+    <section id="tab-problematica" class="tab-pane">
+      <div class="card">
+        <h2>Análisis de la Problemática, Actores y Limitaciones</h2>
+        <div class="grid-2" id="problematicaForm"></div>
+      </div>
+      <div class="card">
+        <h2>Requerimientos Funcionales (RF) y No Funcionales (RNF)</h2>
+        <div id="requerimientosContainer"></div>
+        <button class="btn btn-add" onclick="agregarItem('requerimientos')">+ Agregar Requerimiento</button>
+      </div>
+    </section>
+
+    <!-- TAB 3: CLOUD Y MULTICLOUD -->
+    <section id="tab-cloud" class="tab-pane">
+      <div class="card">
+        <h2>Comparativa de Proveedores Cloud y Multicloud</h2>
+        <div id="cloudContainer"></div>
+        <button class="btn btn-add" onclick="agregarItem('proveedoresCloud')">+ Agregar Proveedor</button>
+      </div>
+      <div class="card">
+        <h2>Justificación de Selección contra RF/RNF y Gobierno TI</h2>
+        <textarea id="justificacionCloud" onchange="updateField('justificacionCloud', this.value)"></textarea>
+      </div>
+    </section>
+
+    <!-- TAB 4: CONTROLES NIST -->
+    <section id="tab-nist" class="tab-pane">
+      <div class="card">
+        <h2>Componentes de Arquitectura con Control de Acceso</h2>
+        <div id="componentesContainer"></div>
+        <button class="btn btn-add" onclick="agregarItem('componentesAcceso')">+ Agregar Componente</button>
+      </div>
+      <div class="card">
+        <h2>Controles NIST SP 800-53 Rev. 5 Aplicados por Capas</h2>
+        <div id="nistContainer"></div>
+        <button class="btn btn-add" onclick="agregarItem('controlesNist')">+ Agregar Control NIST</button>
+      </div>
+    </section>
+
+    <!-- TAB 5: IMPLEMENTACION Y EVIDENCIAS -->
+    <section id="tab-implementacion" class="tab-pane">
+      <div class="card">
+        <h2>Especificaciones Técnicas Implementadas (Topología, SG, Hardening, Respaldos)</h2>
+        <div class="grid-2" id="implResumenForm"></div>
+      </div>
+      <div class="card">
+        <h2>Bitácora de Implementación y Capturas de Evidencia</h2>
+        <p style="font-size:13px;color:var(--muted);">Adjunta aquí tus capturas de AWS, <code>web-12</code>, <code>bd-12</code> y la aplicación PHP. Se comprimen automáticamente y se incrustan en la Sección 5 del PDF.</p>
+        <div id="bitacoraContainer"></div>
+        <button class="btn btn-add" onclick="agregarItem('bitacora')">+ Agregar Registro / Evidencia</button>
+      </div>
+    </section>
+
+    <!-- TAB 6: VALIDACION Y HALLAZGOS -->
+    <section id="tab-validacion" class="tab-pane">
+      <div class="card">
+        <h2>Pruebas Técnicas de Validación (P1 a P8)</h2>
+        <div id="pruebasContainer"></div>
+        <button class="btn btn-add" onclick="agregarItem('pruebas')">+ Agregar Prueba Técnica</button>
+      </div>
+      <div class="card">
+        <h2>Hallazgos Técnicos y Contraste con RF/RNF y NIST</h2>
+        <div id="hallazgosContainer"></div>
+        <button class="btn btn-add" onclick="agregarItem('hallazgos')">+ Agregar Hallazgo</button>
+      </div>
+    </section>
+
+    <!-- TAB 7: CIERRE, CIA, RIESGOS Y GOBIERNO TI -->
+    <section id="tab-cierre" class="tab-pane">
+      <div class="card">
+        <h2>Análisis de Tríada CIA (Confidencialidad, Integridad, Disponibilidad)</h2>
+        <div id="ciaContainer"></div>
+      </div>
+      <div class="card">
+        <h2>Riesgos Residuales Identificados (Mínimo 3)</h2>
+        <div id="riesgosContainer"></div>
+        <button class="btn btn-add" onclick="agregarItem('riesgosResiduales')">+ Agregar Riesgo Residual</button>
+      </div>
+      <div class="card">
+        <h2>Coherencia con Gobierno TI</h2>
+        <div class="grid-2" id="gobiernoForm"></div>
+      </div>
+      <div class="card">
+        <h2>Acciones de Mejora Continua (Mínimo 3)</h2>
+        <div id="mejorasContainer"></div>
+        <button class="btn btn-add" onclick="agregarItem('accionesMejora')">+ Agregar Acción de Mejora</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
