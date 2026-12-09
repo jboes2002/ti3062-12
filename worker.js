@@ -4,7 +4,9 @@ export default {
 
     if (url.pathname === "/api/incidentes") {
       try {
-        const res = await fetch("http://50.17.224.223/api_incidentes.php");
+        const res = await fetch("http://ec2-50-17-224-223.compute-1.amazonaws.com/api_incidentes.php", {
+          headers: { "Accept": "application/json" }
+        });
         const data = await res.text();
         return new Response(data, {
           status: res.status,
@@ -14,10 +16,13 @@ export default {
           }
         });
       } catch (err) {
-        return new Response(JSON.stringify({ ok: false, incidentes: [] }), {
-          status: 502,
-          headers: { "Content-Type": "application/json; charset=utf-8" }
-        });
+        return new Response(
+          JSON.stringify({ ok: false, error: String(err), incidentes: [] }),
+          {
+            status: 502,
+            headers: { "Content-Type": "application/json; charset=utf-8" }
+          }
+        );
       }
     }
 
