@@ -429,16 +429,17 @@ function generarPDF() {
   };
 
   const writeBlock = (y, label, text) => {
-    if (y > 265) { doc.addPage(); y = 20; }
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
-    doc.text(label, 14, y);
-    y += 5;
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9.5);
-    const lines = doc.splitTextToSize(String(text || '-'), 182);
-    doc.text(lines, 14, y);
-    return y + lines.length * 4.5 + 4;
+  if (y > 265) { doc.addPage(); y = 20; }
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  const labelLines = doc.splitTextToSize(String(label || ''), 182);
+  doc.text(labelLines, 14, y);
+  y += labelLines.length * 4.8 + 1;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  const lines = doc.splitTextToSize(String(text || '-'), 182);
+  doc.text(lines, 14, y);
+  return y + lines.length * 4.5 + 4;
   };
 
   // SECCIÓN 0: PORTADA
@@ -569,7 +570,8 @@ function generarPDF() {
   y = writeBlock(y, '5.4 Disponibilidad, Cifrado LUKS, Respaldos y Snapshots:', d.implementacion.disponibilidadRespaldo);
 
   d.bitacora.forEach((b, idx) => {
-    if (y > 220) { doc.addPage(); y = 20; }
+    if (b.imagen && y > 175) { doc.addPage(); y = 20; }
+    else if (y > 240) { doc.addPage(); y = 20; }
     y = writeBlock(y, `Evidencia 5.${idx + 1} [${b.fecha}] — ${b.titulo} (Ref: ${b.referencia})`, b.descripcion);
     if (b.imagen) {
       try {
