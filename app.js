@@ -409,7 +409,26 @@ function esc(str) {
 // =========================================================================
 // GENERADOR DINÁMICO DE PDF (SECCIONES 0 A 7 SEGÚN PAUTA OFICIAL)
 // =========================================================================
-function generarPDF() {
+async function generarPDF() {
+  const statusEl = document.getElementById('saveStatus');
+  if (statusEl) {
+    statusEl.textContent = 'Estado: Consultando base de datos en AWS y generando PDF...';
+  }
+
+  // Lectura en tiempo real desde MariaDB (bd-12 vía web-12) al exportar el PDF
+  let incidentesBD = [];
+  let infoSyncBD = 'Sin conexión en vivo con MariaDB (bd-12) al momento de generar el PDF.';
+  try {
+    const resp = await fetch('/api/incidentes?t=' + Date.now(), { cache: 'no-store' });
+    const jsonBD = await resp.json();
+    if (jsonBD.ok && Array.isArray(jsonBD.incidentes)) {
+      incidentesBD = jsonBD.incidentes;
+      infoSyncBD = `Sincronizado en tiempo real desde web-12 -> bd-12 (${jsonBD.actualizado || new Date().toLocaleString('es-CL')}) — Total: ${incidentesBD.length} registro(s).`;
+    }
+  } catch (e) {
+    console.warn('No se pudo consultar /api/incidentes al generar el PDF:', e);
+  }
+
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const d = proyectoData;
@@ -429,17 +448,17 @@ function generarPDF() {
   };
 
   const writeBlock = (y, label, text) => {
-  if (y > 265) { doc.addPage(); y = 20; }
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  const labelLines = doc.splitTextToSize(String(label || ''), 182);
-  doc.text(labelLines, 14, y);
-  y += labelLines.length * 4.8 + 1;
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.5);
-  const lines = doc.splitTextToSize(String(text || '-'), 182);
-  doc.text(lines, 14, y);
-  return y + lines.length * 4.5 + 4;
+    if (y > 265) { doc.addPage(); y = 20; }
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    const labelLines = doc.splitTextToSize(String(label || ''), 182);
+    doc.text(labelLines, 14, y);
+    y += labelLines.length * 4.8 + 1;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9.5);
+    const lines = doc.splitTextToSize(String(text || '-'), 182);
+    doc.text(lines, 14, y);
+    return y + lines.length * 4.5 + 4;
   };
 
   // SECCIÓN 0: PORTADA
@@ -611,6 +630,30 @@ function generarPDF() {
     body: d.hallazgos.map(h => [h.id, h.tipo, h.descripcion, h.riesgoImpacto, h.reqAsociado, h.controlNist])
   });
 
+  // 6.3 Consulta en tiempo real a MariaDB (bd-12) al exportar el PDF
+  let yBD = doc.lastAutoTable.finalY + 8;
+  if (yBD > 245) {
+    doc.addPage();
+    yBD = 20;
+  }
+  yBD = writeBlock(yBD, '6.3 Registros Actuales en Base de Datos MariaDB (ti3062_12 — bd-12):', infoSyncBD);
+  doc.autoTable({
+    startY: yBD,
+    headStyles: { fillColor: [30, 41, 59] },
+    styles: { fontSize: 7.5 },
+    head: [['ID', 'Título del Incidente', 'Categoría (Criticidad)', 'Estado', 'Descripción', 'Fecha Registro']],
+    body: incidentesBD.length > 0
+      ? incidentesBD.map(r => [
+          `#${r.id}`,
+          r.titulo || '-',
+          r.categoria ? `${r.categoria} (${r.criticidad || '-'})` : (r.categoria_id || '-'),
+          r.estado || '-',
+          r.descripcion || '-',
+          r.fecha_registro || '-'
+        ])
+      : [['-', 'Sin registros o instancias AWS (web-12 / bd-12) apagadas al generar el PDF', '-', '-', '-', '-']]
+  });
+
   // SECCIÓN 7: EVALUACIÓN FINAL
   y = sectionTitle('7', 'Evaluación Final: Análisis CIA, Riesgos, Gobierno TI y Mejoras');
   doc.autoTable({
@@ -652,6 +695,9 @@ function generarPDF() {
   }
 
   doc.save(`Informe_Tecnico_TI3062_Lista_${p.numeroLista}.pdf`);
+  if (statusEl) {
+    statusEl.textContent = 'Estado: PDF generado con datos actualizados (' + new Date().toLocaleTimeString() + ')';
+  }
 }
 
 init();
