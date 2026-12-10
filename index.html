@@ -409,89 +409,93 @@
     }
 
     function anexarAuditoriaAlPDF(doc) {
-      const data = window.estadoInfraLive;
-      if (!data || doc._auditoriaLiveAdded) return;
-      doc._auditoriaLiveAdded = true;
+      try {
+        const data = window.estadoInfraLive;
+        if (!data || doc._auditoriaLiveAdded) return;
+        doc._auditoriaLiveAdded = true;
 
-      const web = data.web_12 || {};
-      const bd = data.bd_12 || {};
-      const incidentes = Array.isArray(data.incidentes) ? data.incidentes : [];
+        const web = data.web_12 || {};
+        const bd = data.bd_12 || {};
+        const incidentes = Array.isArray(data.incidentes) ? data.incidentes : [];
 
-      doc.addPage();
-      doc.setFontSize(14);
-      doc.setTextColor(183, 28, 28);
-      doc.text('6.3 Auditoría en Tiempo Real: Firewall UFW, Usuarios, Grupos e Incidentes', 14, 18);
+        doc.addPage();
+        doc.setFontSize(14);
+        doc.setTextColor(183, 28, 28);
+        doc.text('6.3 Auditoría en Tiempo Real: Firewall UFW, Usuarios, Grupos e Incidentes', 14, 18);
 
-      doc.setFontSize(9);
-      doc.setTextColor(71, 85, 105);
-      doc.text('Consulta en vivo desde AWS (web-12 -> bd-12) · Fecha/Hora: ' + (web.timestamp || new Date().toLocaleString()), 14, 24);
+        doc.setFontSize(9);
+        doc.setTextColor(71, 85, 105);
+        doc.text('Consulta en vivo desde AWS (web-12 -> bd-12) | Fecha/Hora: ' + String(web.timestamp || new Date().toLocaleString()), 14, 24);
 
-      doc.autoTable({
-        startY: 29,
-        head: [['Servidor', 'Estado y Reglas de Firewall UFW']],
-        body: [
-          ['web-12 (50.17.224.223)', web.ufw || 'Sin datos'],
-          ['bd-12 (10.12.2.208)', bd.error ? ('Error: ' + bd.error) : (bd.ufw || 'Sin datos')]
-        ],
-        theme: 'grid',
-        headStyles: { fillColor: [183, 28, 28], fontSize: 9 },
-        styles: { fontSize: 8, cellPadding: 3, font: 'courier' },
-        columnStyles: { 0: { cellWidth: 44, fontStyle: 'bold' } }
-      });
+        doc.autoTable({
+          startY: 29,
+          head: [['Servidor', 'Estado y Reglas de Firewall UFW']],
+          body: [
+            ['web-12 (50.17.224.223)', String(web.ufw || 'Sin datos')],
+            ['bd-12 (10.12.2.208)', bd.error ? ('Error: ' + String(bd.error)) : String(bd.ufw || 'Sin datos')]
+          ],
+          theme: 'grid',
+          headStyles: { fillColor: [183, 28, 28], fontSize: 9 },
+          styles: { fontSize: 8, cellPadding: 3, font: 'courier' },
+          columnStyles: { 0: { cellWidth: 44, fontStyle: 'bold' } }
+        });
 
-      const allUsers = [
-        ...(Array.isArray(web.usuarios_so) ? web.usuarios_so.map(u => ['web-12', u.usuario, String(u.uid), String(u.gid), u.shell]) : []),
-        ...(Array.isArray(bd.usuarios_so) ? bd.usuarios_so.map(u => ['bd-12', u.usuario, String(u.uid), String(u.gid), u.shell]) : [])
-      ];
-      doc.autoTable({
-        startY: doc.lastAutoTable.finalY + 7,
-        head: [['Servidor', 'Usuario SO', 'UID', 'GID', 'Shell']],
-        body: allUsers.length ? allUsers : [['-', 'Sin usuarios registrados', '-', '-', '-']],
-        theme: 'grid',
-        headStyles: { fillColor: [30, 41, 59], fontSize: 9 },
-        styles: { fontSize: 8, cellPadding: 2.5 }
-      });
+        const allUsers = [
+          ...(Array.isArray(web.usuarios_so) ? web.usuarios_so.map(u => ['web-12', String(u.usuario ?? ''), String(u.uid ?? ''), String(u.gid ?? ''), String(u.shell ?? '')]) : []),
+          ...(Array.isArray(bd.usuarios_so) ? bd.usuarios_so.map(u => ['bd-12', String(u.usuario ?? ''), String(u.uid ?? ''), String(u.gid ?? ''), String(u.shell ?? '')]) : [])
+        ];
+        doc.autoTable({
+          startY: doc.lastAutoTable.finalY + 7,
+          head: [['Servidor', 'Usuario SO', 'UID', 'GID', 'Shell']],
+          body: allUsers.length ? allUsers : [['-', 'Sin usuarios registrados', '-', '-', '-']],
+          theme: 'grid',
+          headStyles: { fillColor: [30, 41, 59], fontSize: 9 },
+          styles: { fontSize: 8, cellPadding: 2.5 }
+        });
 
-      const allGroups = [
-        ...(Array.isArray(web.grupos_so) ? web.grupos_so.map(g => ['web-12', g.grupo, String(g.gid), (g.miembros && g.miembros.length) ? g.miembros.join(', ') : 'Sin miembros']) : []),
-        ...(Array.isArray(bd.grupos_so) ? bd.grupos_so.map(g => ['bd-12', g.grupo, String(g.gid), (g.miembros && g.miembros.length) ? g.miembros.join(', ') : 'Sin miembros']) : [])
-      ];
-      doc.autoTable({
-        startY: doc.lastAutoTable.finalY + 7,
-        head: [['Servidor', 'Grupo Local', 'GID', 'Miembros']],
-        body: allGroups.length ? allGroups : [['-', 'Sin grupos locales', '-', '-']],
-        theme: 'grid',
-        headStyles: { fillColor: [30, 41, 59], fontSize: 9 },
-        styles: { fontSize: 8, cellPadding: 2.5 }
-      });
+        const allGroups = [
+          ...(Array.isArray(web.grupos_so) ? web.grupos_so.map(g => ['web-12', String(g.grupo ?? ''), String(g.gid ?? ''), (Array.isArray(g.miembros) && g.miembros.length) ? g.miembros.join(', ') : 'Sin miembros']) : []),
+          ...(Array.isArray(bd.grupos_so) ? bd.grupos_so.map(g => ['bd-12', String(g.grupo ?? ''), String(g.gid ?? ''), (Array.isArray(g.miembros) && g.miembros.length) ? g.miembros.join(', ') : 'Sin miembros']) : [])
+        ];
+        doc.autoTable({
+          startY: doc.lastAutoTable.finalY + 7,
+          head: [['Servidor', 'Grupo Local', 'GID', 'Miembros']],
+          body: allGroups.length ? allGroups : [['-', 'Sin grupos locales', '-', '-']],
+          theme: 'grid',
+          headStyles: { fillColor: [30, 41, 59], fontSize: 9 },
+          styles: { fontSize: 8, cellPadding: 2.5 }
+        });
 
-      const dbUsers = Array.isArray(bd.usuarios_mariadb) ? bd.usuarios_mariadb.map(u => [u]) : [];
-      doc.autoTable({
-        startY: doc.lastAutoTable.finalY + 7,
-        head: [['Cuentas de Base de Datos MariaDB en bd-12 (Usuario@Host)']],
-        body: dbUsers.length ? dbUsers : [['Sin usuarios de MariaDB reportados']],
-        theme: 'grid',
-        headStyles: { fillColor: [30, 41, 59], fontSize: 9 },
-        styles: { fontSize: 8, cellPadding: 2.5, font: 'courier' }
-      });
+        const dbUsers = Array.isArray(bd.usuarios_mariadb) ? bd.usuarios_mariadb.map(u => [String(u ?? '')]) : [];
+        doc.autoTable({
+          startY: doc.lastAutoTable.finalY + 7,
+          head: [['Cuentas de Base de Datos MariaDB en bd-12 (Usuario@Host)']],
+          body: dbUsers.length ? dbUsers : [['Sin usuarios de MariaDB reportados']],
+          theme: 'grid',
+          headStyles: { fillColor: [30, 41, 59], fontSize: 9 },
+          styles: { fontSize: 8, cellPadding: 2.5, font: 'courier' }
+        });
 
-      const incRows = incidentes.map(inc => [
-        '#' + inc.id,
-        inc.titulo,
-        inc.categoria,
-        inc.criticidad,
-        inc.estado,
-        inc.descripcion,
-        inc.fecha_registro
-      ]);
-      doc.autoTable({
-        startY: doc.lastAutoTable.finalY + 7,
-        head: [['ID', 'Título', 'Categoría', 'Criticidad', 'Estado', 'Descripción', 'Fecha']],
-        body: incRows.length ? incRows : [['-', 'Sin incidentes registrados en ti3062_12', '-', '-', '-', '-', '-']],
-        theme: 'grid',
-        headStyles: { fillColor: [183, 28, 28], fontSize: 8.5 },
-        styles: { fontSize: 7.5, cellPadding: 2.2 }
-      });
+        const incRows = incidentes.map(inc => [
+          '#' + String(inc.id ?? ''),
+          String(inc.titulo ?? ''),
+          String(inc.categoria ?? ''),
+          String(inc.criticidad ?? ''),
+          String(inc.estado ?? ''),
+          String(inc.descripcion ?? ''),
+          String(inc.fecha_registro ?? '')
+        ]);
+        doc.autoTable({
+          startY: doc.lastAutoTable.finalY + 7,
+          head: [['ID', 'Título', 'Categoría', 'Criticidad', 'Estado', 'Descripción', 'Fecha']],
+          body: incRows.length ? incRows : [['-', 'Sin incidentes registrados en ti3062_12', '-', '-', '-', '-', '-']],
+          theme: 'grid',
+          headStyles: { fillColor: [183, 28, 28], fontSize: 8.5 },
+          styles: { fontSize: 7.5, cellPadding: 2.2 }
+        });
+      } catch (err) {
+        console.error('Error al anexar auditoría al PDF:', err);
+      }
     }
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -499,19 +503,13 @@
       const tabValBtn = document.querySelector('nav button[data-tab="validacion"]');
       if (tabValBtn) tabValBtn.addEventListener('click', cargarEstadoInfra);
 
-      if (window.jspdf && window.jspdf.jsPDF && window.jspdf.jsPDF.API) {
-        const origSave = window.jspdf.jsPDF.API.save;
-        window.jspdf.jsPDF.API.save = function (...args) {
+      const jsPDFClass = window.jspdf && window.jspdf.jsPDF;
+      if (jsPDFClass && jsPDFClass.prototype && !jsPDFClass.prototype._auditoriaSaveHooked) {
+        jsPDFClass.prototype._auditoriaSaveHooked = true;
+        const origSave = jsPDFClass.prototype.save;
+        jsPDFClass.prototype.save = function (...args) {
           anexarAuditoriaAlPDF(this);
           return origSave.apply(this, args);
-        };
-      }
-
-      if (typeof window.generarPDF === 'function') {
-        const origGenerarPDF = window.generarPDF;
-        window.generarPDF = async function (...args) {
-          await cargarEstadoInfra();
-          return origGenerarPDF.apply(this, args);
         };
       }
     });
