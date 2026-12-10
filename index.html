@@ -6,6 +6,69 @@
   <title>TI3062-12 | Sistema de Gestión y Documentación Cloud</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <script>
+    window.estadoInfraLive = null;
+    window._estadoInfraPromise = null;
+
+    // 1. Parchear constructor jsPDF (2.5.1 retorna objeto API propio, no usa prototype.save)
+    (function () {
+      if (window.jspdf && typeof window.jspdf.jsPDF === 'function') {
+        const OrigJsPDF = window.jspdf.jsPDF;
+        function PatchedJsPDF(...args) {
+          const doc = new OrigJsPDF(...args);
+          if (doc && typeof doc.save === 'function' && !doc._auditoriaSavePatched) {
+            doc._auditoriaSavePatched = true;
+            const origDocSave = doc.save.bind(doc);
+            doc.save = function (...saveArgs) {
+              if (typeof window.anexarAuditoriaAlPDF === 'function') {
+                window.anexarAuditoriaAlPDF(doc);
+              }
+              return origDocSave(...saveArgs);
+            };
+          }
+          return doc;
+        }
+        Object.assign(PatchedJsPDF, OrigJsPDF);
+        PatchedJsPDF.prototype = OrigJsPDF.prototype;
+        window.jspdf.jsPDF = PatchedJsPDF;
+        if (window.jsPDF) window.jsPDF = PatchedJsPDF;
+      }
+    })();
+
+    // 2. Asegurar que estadoInfraLive esté listo cuando app.js consulte /api/incidentes
+    (function () {
+      const origFetch = window.fetch.bind(window);
+      window.fetch = async function (input, init = {}) {
+        const urlStr = typeof input === 'string' ? input : (input && input.url) || '';
+        if (urlStr.includes('/api/incidentes')) {
+          if (!window.estadoInfraLive && window._estadoInfraPromise) {
+            await Promise.race([
+              window._estadoInfraPromise,
+              new Promise(r => setTimeout(r, 5000))
+            ]);
+          }
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 8000);
+          try {
+            const res = await origFetch(input, { ...init, signal: controller.signal });
+            clearTimeout(timer);
+            if (res.ok) return res;
+            throw new Error('HTTP ' + res.status);
+          } catch (err) {
+            clearTimeout(timer);
+            const fallbackInc = (window.estadoInfraLive && Array.isArray(window.estadoInfraLive.incidentes))
+              ? window.estadoInfraLive.incidentes
+              : [];
+            return new Response(JSON.stringify({ ok: true, incidentes: fallbackInc, fallback: true }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json; charset=utf-8' }
+            });
+          }
+        }
+        return origFetch(input, init);
+      };
+    })();
+  </script>
   <style>
     :root {
       --primary: #b71c1c;
@@ -216,10 +279,10 @@
 
       <!-- AUDITORIA EN TIEMPO REAL: UFW, USUARIOS, GRUPOS E INCIDENTES -->
       <div class="card">
-        <h2>6.3 Auditoría de Infraestructura y Base de Datos en Tiempo Real (web-12 → bd-12)</h2>
+        <h2>6.4 Auditoría de Infraestructura y Base de Datos en Tiempo Real (web-12 → bd-12)</h2>
         <div class="live-toolbar">
           <span id="liveInfraStatus">Consultando telemetría en vivo desde AWS...</span>
-          <button type="button" class="btn btn-add" style="margin-top:0;" onclick="cargarEstadoInfra()">Actualizar en Tiempo Real</button>
+          <button type="button" class="btn btn-add" style="margin-top:0;" onclick="window._estadoInfraPromise = cargarEstadoInfra()">Actualizar en Tiempo Real</button>
         </div>
 
         <h3>1. Reglas de Firewall UFW Activas</h3>
@@ -328,8 +391,6 @@
 
   <script src="app.js"></script>
   <script>
-    window.estadoInfraLive = null;
-
     function escHtml(str) {
       return String(str ?? '')
         .replace(/&/g, '&amp;')
@@ -342,8 +403,15 @@
       const statusEl = document.getElementById('liveInfraStatus');
       if (statusEl) statusEl.textContent = 'Consultando telemetría en vivo desde web-12 y bd-12...';
 
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+
       try {
-        const res = await fetch('/api/estado_infra?t=' + Date.now(), { cache: 'no-store' });
+        const res = await fetch('/api/estado_infra?t=' + Date.now(), {
+          cache: 'no-store',
+          signal: controller.signal
+        });
+        clearTimeout(timer);
         const data = await res.json();
         window.estadoInfraLive = data;
 
@@ -402,13 +470,14 @@
           statusEl.innerHTML = `<span class="badge b-ok">EN VIVO</span> Última consulta: <strong>${escHtml(web.timestamp || new Date().toLocaleString())}</strong>`;
         }
       } catch (err) {
+        clearTimeout(timer);
         if (statusEl) {
-          statusEl.innerHTML = `<span class="badge b-err">ERROR</span> No se pudo conectar con /api/estado_infra: ${escHtml(err.message)}`;
+          statusEl.innerHTML = `<span class="badge b-err">SIN CONEXIÓN AWS</span> ${escHtml(err.message)}`;
         }
       }
     }
 
-    function anexarAuditoriaAlPDF(doc) {
+    window.anexarAuditoriaAlPDF = function (doc) {
       try {
         const data = window.estadoInfraLive;
         if (!data || doc._auditoriaLiveAdded) return;
@@ -416,12 +485,11 @@
 
         const web = data.web_12 || {};
         const bd = data.bd_12 || {};
-        const incidentes = Array.isArray(data.incidentes) ? data.incidentes : [];
 
         doc.addPage();
-        doc.setFontSize(14);
+        doc.setFontSize(13);
         doc.setTextColor(183, 28, 28);
-        doc.text('6.3 Auditoría en Tiempo Real: Firewall UFW, Usuarios, Grupos e Incidentes', 14, 18);
+        doc.text('6.4 Auditoría de Infraestructura en Tiempo Real: Firewall UFW, Usuarios y Grupos', 14, 18);
 
         doc.setFontSize(9);
         doc.setTextColor(71, 85, 105);
@@ -429,7 +497,7 @@
 
         doc.autoTable({
           startY: 29,
-          head: [['Servidor', 'Estado y Reglas de Firewall UFW']],
+          head: [['Servidor', 'Estado y Reglas de Firewall UFW Activas']],
           body: [
             ['web-12 (50.17.224.223)', String(web.ufw || 'Sin datos')],
             ['bd-12 (10.12.2.208)', bd.error ? ('Error: ' + String(bd.error)) : String(bd.ufw || 'Sin datos')]
@@ -446,7 +514,7 @@
         ];
         doc.autoTable({
           startY: doc.lastAutoTable.finalY + 7,
-          head: [['Servidor', 'Usuario SO', 'UID', 'GID', 'Shell']],
+          head: [['Servidor', 'Usuario SO (UID >= 1000)', 'UID', 'GID', 'Shell']],
           body: allUsers.length ? allUsers : [['-', 'Sin usuarios registrados', '-', '-', '-']],
           theme: 'grid',
           headStyles: { fillColor: [30, 41, 59], fontSize: 9 },
@@ -459,7 +527,7 @@
         ];
         doc.autoTable({
           startY: doc.lastAutoTable.finalY + 7,
-          head: [['Servidor', 'Grupo Local', 'GID', 'Miembros']],
+          head: [['Servidor', 'Grupo Local (GID >= 1000)', 'GID', 'Miembros']],
           body: allGroups.length ? allGroups : [['-', 'Sin grupos locales', '-', '-']],
           theme: 'grid',
           headStyles: { fillColor: [30, 41, 59], fontSize: 9 },
@@ -475,42 +543,18 @@
           headStyles: { fillColor: [30, 41, 59], fontSize: 9 },
           styles: { fontSize: 8, cellPadding: 2.5, font: 'courier' }
         });
-
-        const incRows = incidentes.map(inc => [
-          '#' + String(inc.id ?? ''),
-          String(inc.titulo ?? ''),
-          String(inc.categoria ?? ''),
-          String(inc.criticidad ?? ''),
-          String(inc.estado ?? ''),
-          String(inc.descripcion ?? ''),
-          String(inc.fecha_registro ?? '')
-        ]);
-        doc.autoTable({
-          startY: doc.lastAutoTable.finalY + 7,
-          head: [['ID', 'Título', 'Categoría', 'Criticidad', 'Estado', 'Descripción', 'Fecha']],
-          body: incRows.length ? incRows : [['-', 'Sin incidentes registrados en ti3062_12', '-', '-', '-', '-', '-']],
-          theme: 'grid',
-          headStyles: { fillColor: [183, 28, 28], fontSize: 8.5 },
-          styles: { fontSize: 7.5, cellPadding: 2.2 }
-        });
       } catch (err) {
         console.error('Error al anexar auditoría al PDF:', err);
       }
-    }
+    };
 
     document.addEventListener('DOMContentLoaded', () => {
-      cargarEstadoInfra();
+      window._estadoInfraPromise = cargarEstadoInfra();
       const tabValBtn = document.querySelector('nav button[data-tab="validacion"]');
-      if (tabValBtn) tabValBtn.addEventListener('click', cargarEstadoInfra);
-
-      const jsPDFClass = window.jspdf && window.jspdf.jsPDF;
-      if (jsPDFClass && jsPDFClass.prototype && !jsPDFClass.prototype._auditoriaSaveHooked) {
-        jsPDFClass.prototype._auditoriaSaveHooked = true;
-        const origSave = jsPDFClass.prototype.save;
-        jsPDFClass.prototype.save = function (...args) {
-          anexarAuditoriaAlPDF(this);
-          return origSave.apply(this, args);
-        };
+      if (tabValBtn) {
+        tabValBtn.addEventListener('click', () => {
+          window._estadoInfraPromise = cargarEstadoInfra();
+        });
       }
     });
   </script>
