@@ -59,6 +59,7 @@
       margin: 0 0 14px; font-size: 17px; color: var(--primary);
       border-bottom: 1px solid #e2e8f0; padding-bottom: 8px;
     }
+    .card h3 { margin: 16px 0 8px; font-size: 14px; color: var(--slate); }
     .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 20px; }
     .kpi {
       background: #fff; border: 1px solid var(--border); border-left: 4px solid var(--primary);
@@ -84,6 +85,16 @@
     .ev-card { border: 1px solid var(--border); border-radius: 8px; padding: 12px; background: #f8fafc; }
     .ev-card img { width: 100%; max-height: 200px; object-fit: contain; background: #0f172a; border-radius: 4px; margin-top: 8px; }
     .status-bar { font-size: 12px; color: #cbd5e1; margin-top: 4px; }
+    .ufw-box {
+      background: #0f172a; color: #e2e8f0; padding: 12px 14px; border-radius: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+      line-height: 1.5; white-space: pre-wrap; overflow-x: auto; margin: 0;
+    }
+    .live-toolbar {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 10px; background: #f8fafc; border: 1px solid #e2e8f0; padding: 10px 14px;
+      border-radius: 6px; margin-bottom: 14px; font-size: 13px;
+    }
   </style>
 </head>
 <body>
@@ -202,6 +213,89 @@
         <div id="pruebasContainer"></div>
         <button class="btn btn-add" onclick="agregarItem('pruebas')">+ Agregar Prueba Técnica</button>
       </div>
+
+      <!-- AUDITORIA EN TIEMPO REAL: UFW, USUARIOS, GRUPOS E INCIDENTES -->
+      <div class="card">
+        <h2>6.3 Auditoría de Infraestructura y Base de Datos en Tiempo Real (web-12 → bd-12)</h2>
+        <div class="live-toolbar">
+          <span id="liveInfraStatus">Consultando telemetría en vivo desde AWS...</span>
+          <button type="button" class="btn btn-add" style="margin-top:0;" onclick="cargarEstadoInfra()">Actualizar en Tiempo Real</button>
+        </div>
+
+        <h3>1. Reglas de Firewall UFW Activas</h3>
+        <div class="grid-2">
+          <div>
+            <label>Servidor Web (web-12 · 50.17.224.223)</label>
+            <pre class="ufw-box" id="ufwWebBox">Cargando reglas UFW de web-12...</pre>
+          </div>
+          <div>
+            <label>Servidor Base de Datos (bd-12 · 10.12.2.208)</label>
+            <pre class="ufw-box" id="ufwBdBox">Cargando reglas UFW de bd-12...</pre>
+          </div>
+        </div>
+
+        <h3>2. Usuarios del Sistema Operativo (UID ≥ 1000)</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Servidor</th>
+              <th>Usuario</th>
+              <th>UID</th>
+              <th>GID</th>
+              <th>Shell</th>
+            </tr>
+          </thead>
+          <tbody id="liveUsersBody">
+            <tr><td colspan="5">Consultando usuarios del sistema...</td></tr>
+          </tbody>
+        </table>
+
+        <h3>3. Grupos Locales y Membresías (GID ≥ 1000)</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Servidor</th>
+              <th>Grupo</th>
+              <th>GID</th>
+              <th>Miembros</th>
+            </tr>
+          </thead>
+          <tbody id="liveGroupsBody">
+            <tr><td colspan="4">Consultando grupos locales...</td></tr>
+          </tbody>
+        </table>
+
+        <h3>4. Usuarios de Base de Datos MariaDB (bd-12)</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Cuenta MariaDB (Usuario@Host)</th>
+            </tr>
+          </thead>
+          <tbody id="liveDbUsersBody">
+            <tr><td>Consultando usuarios de MariaDB...</td></tr>
+          </tbody>
+        </table>
+
+        <h3>5. Incidentes Registrados en MariaDB (ti3062_12)</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Título</th>
+              <th>Categoría</th>
+              <th>Criticidad</th>
+              <th>Estado</th>
+              <th>Descripción</th>
+              <th>Fecha</th>
+            </tr>
+          </thead>
+          <tbody id="liveIncidentesBody">
+            <tr><td colspan="7">Consultando incidentes en tiempo real...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
       <div class="card">
         <h2>Hallazgos Técnicos y Contraste con RF/RNF y NIST</h2>
         <div id="hallazgosContainer"></div>
@@ -233,5 +327,92 @@
   </main>
 
   <script src="app.js"></script>
+  <script>
+    window.estadoInfraLive = null;
+
+    function escHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    async function cargarEstadoInfra() {
+      const statusEl = document.getElementById('liveInfraStatus');
+      if (statusEl) statusEl.textContent = 'Consultando telemetría en vivo desde web-12 y bd-12...';
+
+      try {
+        const res = await fetch('/api/estado_infra?t=' + Date.now(), { cache: 'no-store' });
+        const data = await res.json();
+        window.estadoInfraLive = data;
+
+        const web = data.web_12 || {};
+        const bd = data.bd_12 || {};
+        const incidentes = Array.isArray(data.incidentes) ? data.incidentes : [];
+
+        document.getElementById('ufwWebBox').textContent = web.ufw || 'Sin datos de web-12';
+        document.getElementById('ufwBdBox').textContent = bd.error ? ('Error: ' + bd.error) : (bd.ufw || 'Sin datos de bd-12');
+
+        const allUsers = [
+          ...(Array.isArray(web.usuarios_so) ? web.usuarios_so.map(u => ({ srv: 'web-12', ...u })) : []),
+          ...(Array.isArray(bd.usuarios_so) ? bd.usuarios_so.map(u => ({ srv: 'bd-12', ...u })) : [])
+        ];
+        document.getElementById('liveUsersBody').innerHTML = allUsers.length
+          ? allUsers.map(u => `<tr>
+              <td><span class="badge ${u.srv === 'web-12' ? 'b-ok' : 'b-warn'}">${escHtml(u.srv)}</span></td>
+              <td><strong>${escHtml(u.usuario)}</strong></td>
+              <td>${escHtml(u.uid)}</td>
+              <td>${escHtml(u.gid)}</td>
+              <td><code>${escHtml(u.shell)}</code></td>
+            </tr>`).join('')
+          : '<tr><td colspan="5">No se detectaron usuarios.</td></tr>';
+
+        const allGroups = [
+          ...(Array.isArray(web.grupos_so) ? web.grupos_so.map(g => ({ srv: 'web-12', ...g })) : []),
+          ...(Array.isArray(bd.grupos_so) ? bd.grupos_so.map(g => ({ srv: 'bd-12', ...g })) : [])
+        ];
+        document.getElementById('liveGroupsBody').innerHTML = allGroups.length
+          ? allGroups.map(g => `<tr>
+              <td><span class="badge ${g.srv === 'web-12' ? 'b-ok' : 'b-warn'}">${escHtml(g.srv)}</span></td>
+              <td><strong>${escHtml(g.grupo)}</strong></td>
+              <td>${escHtml(g.gid)}</td>
+              <td>${Array.isArray(g.miembros) && g.miembros.length ? escHtml(g.miembros.join(', ')) : '<em>Sin miembros</em>'}</td>
+            </tr>`).join('')
+          : '<tr><td colspan="4">No se detectaron grupos locales.</td></tr>';
+
+        const dbUsers = Array.isArray(bd.usuarios_mariadb) ? bd.usuarios_mariadb : [];
+        document.getElementById('liveDbUsersBody').innerHTML = dbUsers.length
+          ? dbUsers.map(u => `<tr><td><code>${escHtml(u)}</code></td></tr>`).join('')
+          : '<tr><td>Sin usuarios de MariaDB reportados.</td></tr>';
+
+        document.getElementById('liveIncidentesBody').innerHTML = incidentes.length
+          ? incidentes.map(inc => `<tr>
+              <td>#${escHtml(inc.id)}</td>
+              <td><strong>${escHtml(inc.titulo)}</strong></td>
+              <td>${escHtml(inc.categoria)}</td>
+              <td><span class="badge b-err">${escHtml(inc.criticidad)}</span></td>
+              <td>${escHtml(inc.estado)}</td>
+              <td>${escHtml(inc.descripcion)}</td>
+              <td>${escHtml(inc.fecha_registro)}</td>
+            </tr>`).join('')
+          : '<tr><td colspan="7">No hay incidentes registrados en ti3062_12.</td></tr>';
+
+        if (statusEl) {
+          statusEl.innerHTML = `<span class="badge b-ok">EN VIVO</span> Última consulta: <strong>${escHtml(web.timestamp || new Date().toLocaleString())}</strong>`;
+        }
+      } catch (err) {
+        if (statusEl) {
+          statusEl.innerHTML = `<span class="badge b-err">ERROR</span> No se pudo conectar con /api/estado_infra: ${escHtml(err.message)}`;
+        }
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      cargarEstadoInfra();
+      const tabValBtn = document.querySelector('nav button[data-tab="validacion"]');
+      if (tabValBtn) tabValBtn.addEventListener('click', cargarEstadoInfra);
+    });
+  </script>
 </body>
 </html>
