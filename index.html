@@ -10,12 +10,19 @@
     window.estadoInfraLive = null;
     window._estadoInfraPromise = null;
 
-    // 1. Parchear constructor jsPDF (2.5.1 retorna objeto API propio, no usa prototype.save)
+    // Cargar caché previa si existe para nunca quedar sin datos
+    try {
+      const cached = localStorage.getItem('ti3062_estado_infra_cache');
+      if (cached) window.estadoInfraLive = JSON.parse(cached);
+    } catch (_) {}
+
+    // 1. Interceptar jsPDF (save y output) para anexar siempre la auditoría en vivo al PDF
     (function () {
-      if (window.jspdf && typeof window.jspdf.jsPDF === 'function') {
-        const OrigJsPDF = window.jspdf.jsPDF;
+      function wrapJsPDFConstructor(OrigJsPDF) {
+        if (typeof OrigJsPDF !== 'function' || OrigJsPDF._isWrappedForAuditoria) return OrigJsPDF;
         function PatchedJsPDF(...args) {
           const doc = new OrigJsPDF(...args);
+          window._lastJsPdfDoc = doc;
           if (doc && typeof doc.save === 'function' && !doc._auditoriaSavePatched) {
             doc._auditoriaSavePatched = true;
             const origDocSave = doc.save.bind(doc);
@@ -26,29 +33,48 @@
               return origDocSave(...saveArgs);
             };
           }
+          if (doc && typeof doc.output === 'function' && !doc._auditoriaOutputPatched) {
+            doc._auditoriaOutputPatched = true;
+            const origDocOutput = doc.output.bind(doc);
+            doc.output = function (type, ...outArgs) {
+              if (!type || ['save', 'blob', 'bloburl', 'bloburi', 'datauristring', 'dataurlstring', 'dataurlnewwindow', 'arraybuffer'].includes(String(type).toLowerCase())) {
+                if (typeof window.anexarAuditoriaAlPDF === 'function') {
+                  window.anexarAuditoriaAlPDF(doc);
+                }
+              }
+              return origDocOutput(type, ...outArgs);
+            };
+          }
           return doc;
         }
         Object.assign(PatchedJsPDF, OrigJsPDF);
         PatchedJsPDF.prototype = OrigJsPDF.prototype;
-        window.jspdf.jsPDF = PatchedJsPDF;
-        if (window.jsPDF) window.jsPDF = PatchedJsPDF;
+        PatchedJsPDF._isWrappedForAuditoria = true;
+        return PatchedJsPDF;
+      }
+
+      if (window.jspdf && window.jspdf.jsPDF) {
+        window.jspdf.jsPDF = wrapJsPDFConstructor(window.jspdf.jsPDF);
+      }
+      if (window.jsPDF) {
+        window.jsPDF = wrapJsPDFConstructor(window.jsPDF);
       }
     })();
 
-    // 2. Asegurar que estadoInfraLive esté listo cuando app.js consulte /api/incidentes
+    // 2. Interceptar /api/incidentes con timeout y respaldo desde /api/estado_infra
     (function () {
       const origFetch = window.fetch.bind(window);
       window.fetch = async function (input, init = {}) {
         const urlStr = typeof input === 'string' ? input : (input && input.url) || '';
         if (urlStr.includes('/api/incidentes')) {
-          if (!window.estadoInfraLive && window._estadoInfraPromise) {
+          if (window._estadoInfraPromise) {
             await Promise.race([
               window._estadoInfraPromise,
-              new Promise(r => setTimeout(r, 5000))
+              new Promise(r => setTimeout(r, 12000))
             ]);
           }
           const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 8000);
+          const timer = setTimeout(() => controller.abort(), 10000);
           try {
             const res = await origFetch(input, { ...init, signal: controller.signal });
             clearTimeout(timer);
@@ -164,7 +190,7 @@
   <header>
     <div>
       <h1>Sistema de Gestión y Documentación Cloud — Proyecto TI3062 (N° 12)</h1>
-      <p>INACAP Sede La Serena · Seguridad en Infraestructura Cloud y Redes · Docente: Daniel Ruz Moreno</p>
+      <p>INACAP Sede La Serena · Seguridad en Infraestructura Cloud y Redes · Docente: Rodrigo Ledezma</p>
       <div class="status-bar" id="saveStatus">Estado: Sincronizado en navegador</div>
     </div>
     <div class="toolbar">
@@ -172,7 +198,7 @@
       <button class="btn btn-sec" onclick="document.getElementById('importFile').click()">Importar JSON</button>
       <input type="file" id="importFile" accept=".json" style="display:none" onchange="importarJSON(event)">
       <button class="btn btn-sec" onclick="recargarDesdeRepo()">Restaurar JSON Base</button>
-      <button class="btn btn-pdf" onclick="generarPDF()">Generar PDF Técnico</button>
+      <button class="btn btn-pdf" id="btnGenerarPdfMain" onclick="ejecutarGeneracionPDFConAuditoria()">Generar PDF Técnico</button>
     </div>
   </header>
 
@@ -404,7 +430,7 @@
       if (statusEl) statusEl.textContent = 'Consultando telemetría en vivo desde web-12 y bd-12...';
 
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 8000);
+      const timer = setTimeout(() => controller.abort(), 20000);
 
       try {
         const res = await fetch('/api/estado_infra?t=' + Date.now(), {
@@ -414,6 +440,9 @@
         clearTimeout(timer);
         const data = await res.json();
         window.estadoInfraLive = data;
+        try {
+          localStorage.setItem('ti3062_estado_infra_cache', JSON.stringify(data));
+        } catch (_) {}
 
         const web = data.web_12 || {};
         const bd = data.bd_12 || {};
@@ -469,22 +498,70 @@
         if (statusEl) {
           statusEl.innerHTML = `<span class="badge b-ok">EN VIVO</span> Última consulta: <strong>${escHtml(web.timestamp || new Date().toLocaleString())}</strong>`;
         }
+        return data;
       } catch (err) {
         clearTimeout(timer);
         if (statusEl) {
           statusEl.innerHTML = `<span class="badge b-err">SIN CONEXIÓN AWS</span> ${escHtml(err.message)}`;
         }
+        return window.estadoInfraLive;
       }
+    }
+
+    function obtenerDatosAuditoriaDesdeDOM() {
+      const ufwWeb = (document.getElementById('ufwWebBox')?.textContent || '').trim();
+      const ufwBd = (document.getElementById('ufwBdBox')?.textContent || '').trim();
+
+      const usersRows = Array.from(document.querySelectorAll('#liveUsersBody tr'))
+        .map(tr => Array.from(tr.querySelectorAll('td')).map(td => td.textContent.trim()))
+        .filter(r => r.length === 5);
+
+      const groupsRows = Array.from(document.querySelectorAll('#liveGroupsBody tr'))
+        .map(tr => Array.from(tr.querySelectorAll('td')).map(td => td.textContent.trim()))
+        .filter(r => r.length === 4);
+
+      const dbUsersRows = Array.from(document.querySelectorAll('#liveDbUsersBody tr'))
+        .map(tr => Array.from(tr.querySelectorAll('td')).map(td => td.textContent.trim()))
+        .filter(r => r.length === 1 && !r[0].startsWith('Consultando') && !r[0].startsWith('Sin usuarios'));
+
+      return { ufwWeb, ufwBd, usersRows, groupsRows, dbUsersRows };
     }
 
     window.anexarAuditoriaAlPDF = function (doc) {
       try {
-        const data = window.estadoInfraLive;
-        if (!data || doc._auditoriaLiveAdded) return;
+        if (!doc || doc._auditoriaLiveAdded) return;
         doc._auditoriaLiveAdded = true;
 
+        const data = window.estadoInfraLive || {};
         const web = data.web_12 || {};
         const bd = data.bd_12 || {};
+        const domFallback = obtenerDatosAuditoriaDesdeDOM();
+
+        const ufwWebText = String(web.ufw || domFallback.ufwWeb || 'Sin datos');
+        const ufwBdText = bd.error
+          ? ('Error: ' + String(bd.error))
+          : String(bd.ufw || domFallback.ufwBd || 'Sin datos');
+
+        let allUsers = [
+          ...(Array.isArray(web.usuarios_so) ? web.usuarios_so.map(u => ['web-12', String(u.usuario ?? ''), String(u.uid ?? ''), String(u.gid ?? ''), String(u.shell ?? '')]) : []),
+          ...(Array.isArray(bd.usuarios_so) ? bd.usuarios_so.map(u => ['bd-12', String(u.usuario ?? ''), String(u.uid ?? ''), String(u.gid ?? ''), String(u.shell ?? '')]) : [])
+        ];
+        if (!allUsers.length && domFallback.usersRows.length) {
+          allUsers = domFallback.usersRows;
+        }
+
+        let allGroups = [
+          ...(Array.isArray(web.grupos_so) ? web.grupos_so.map(g => ['web-12', String(g.grupo ?? ''), String(g.gid ?? ''), (Array.isArray(g.miembros) && g.miembros.length) ? g.miembros.join(', ') : 'Sin miembros']) : []),
+          ...(Array.isArray(bd.grupos_so) ? bd.grupos_so.map(g => ['bd-12', String(g.grupo ?? ''), String(g.gid ?? ''), (Array.isArray(g.miembros) && g.miembros.length) ? g.miembros.join(', ') : 'Sin miembros']) : [])
+        ];
+        if (!allGroups.length && domFallback.groupsRows.length) {
+          allGroups = domFallback.groupsRows;
+        }
+
+        let dbUsers = Array.isArray(bd.usuarios_mariadb) ? bd.usuarios_mariadb.map(u => [String(u ?? '')]) : [];
+        if (!dbUsers.length && domFallback.dbUsersRows.length) {
+          dbUsers = domFallback.dbUsersRows;
+        }
 
         doc.addPage();
         doc.setFontSize(13);
@@ -499,8 +576,8 @@
           startY: 29,
           head: [['Servidor', 'Estado y Reglas de Firewall UFW Activas']],
           body: [
-            ['web-12 (50.17.224.223)', String(web.ufw || 'Sin datos')],
-            ['bd-12 (10.12.2.208)', bd.error ? ('Error: ' + String(bd.error)) : String(bd.ufw || 'Sin datos')]
+            ['web-12 (50.17.224.223)', ufwWebText],
+            ['bd-12 (10.12.2.208)', ufwBdText]
           ],
           theme: 'grid',
           headStyles: { fillColor: [183, 28, 28], fontSize: 9 },
@@ -508,10 +585,6 @@
           columnStyles: { 0: { cellWidth: 44, fontStyle: 'bold' } }
         });
 
-        const allUsers = [
-          ...(Array.isArray(web.usuarios_so) ? web.usuarios_so.map(u => ['web-12', String(u.usuario ?? ''), String(u.uid ?? ''), String(u.gid ?? ''), String(u.shell ?? '')]) : []),
-          ...(Array.isArray(bd.usuarios_so) ? bd.usuarios_so.map(u => ['bd-12', String(u.usuario ?? ''), String(u.uid ?? ''), String(u.gid ?? ''), String(u.shell ?? '')]) : [])
-        ];
         doc.autoTable({
           startY: doc.lastAutoTable.finalY + 7,
           head: [['Servidor', 'Usuario SO (UID >= 1000)', 'UID', 'GID', 'Shell']],
@@ -521,10 +594,6 @@
           styles: { fontSize: 8, cellPadding: 2.5 }
         });
 
-        const allGroups = [
-          ...(Array.isArray(web.grupos_so) ? web.grupos_so.map(g => ['web-12', String(g.grupo ?? ''), String(g.gid ?? ''), (Array.isArray(g.miembros) && g.miembros.length) ? g.miembros.join(', ') : 'Sin miembros']) : []),
-          ...(Array.isArray(bd.grupos_so) ? bd.grupos_so.map(g => ['bd-12', String(g.grupo ?? ''), String(g.gid ?? ''), (Array.isArray(g.miembros) && g.miembros.length) ? g.miembros.join(', ') : 'Sin miembros']) : [])
-        ];
         doc.autoTable({
           startY: doc.lastAutoTable.finalY + 7,
           head: [['Servidor', 'Grupo Local (GID >= 1000)', 'GID', 'Miembros']],
@@ -534,7 +603,6 @@
           styles: { fontSize: 8, cellPadding: 2.5 }
         });
 
-        const dbUsers = Array.isArray(bd.usuarios_mariadb) ? bd.usuarios_mariadb.map(u => [String(u ?? '')]) : [];
         doc.autoTable({
           startY: doc.lastAutoTable.finalY + 7,
           head: [['Cuentas de Base de Datos MariaDB en bd-12 (Usuario@Host)']],
@@ -543,10 +611,35 @@
           headStyles: { fillColor: [30, 41, 59], fontSize: 9 },
           styles: { fontSize: 8, cellPadding: 2.5, font: 'courier' }
         });
+
+        // Pie de página consistente en la página agregada
+        if (doc.internal && typeof doc.internal.getNumberOfPages === 'function') {
+          const totalPgs = doc.internal.getNumberOfPages();
+          const pgWidth = doc.internal.pageSize.getWidth();
+          const pgHeight = doc.internal.pageSize.getHeight();
+          doc.setFontSize(8);
+          doc.setTextColor(100, 116, 139);
+          doc.text('TI3062 - Proyecto Integrador (Lista N° 12) | Auditoría en Tiempo Real AWS (Página ' + totalPgs + ')', pgWidth / 2, pgHeight - 8, { align: 'center' });
+        }
       } catch (err) {
         console.error('Error al anexar auditoría al PDF:', err);
       }
     };
+
+    async function ejecutarGeneracionPDFConAuditoria() {
+      const saveStatus = document.getElementById('saveStatus');
+      if (saveStatus) {
+        saveStatus.textContent = 'Estado: Sincronizando reglas UFW, usuarios y grupos en vivo desde AWS...';
+      }
+      window._estadoInfraPromise = cargarEstadoInfra();
+      await Promise.race([
+        window._estadoInfraPromise,
+        new Promise(r => setTimeout(r, 15000))
+      ]);
+      if (typeof window.generarPDF === 'function') {
+        return await window.generarPDF();
+      }
+    }
 
     document.addEventListener('DOMContentLoaded', () => {
       window._estadoInfraPromise = cargarEstadoInfra();
